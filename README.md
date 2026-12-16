@@ -39,11 +39,20 @@ There are four kinds. All are optional, and each email gets the sum of them.
 **B · Letters.** The app has a letter library in the folder `letter_templates/`.
 Each sub-folder is one letter set:
 
-| Letter set | Letters it makes | List it fits |
+| Mail type | Letters it makes | List it fits |
 |---|---|---|
-| Paper setter | Appointment, Acceptance Form, Undertaking | paper setter list |
-| Valuer central assessment | Appointment Letter (Form E5) | valuation list |
-| External practical examiner | Appointment Letter | practical examiner list |
+| Paper Setter Mail | Appointment, Acceptance Form, Undertaking | paper setter list |
+| Valuer Mail | Appointment Letter (Form E5) | valuation list |
+| External Practical Mail | Appointment Letter | practical examiner list |
+| Grade Moderation Mail | none (email only) | one row per course: teacher, cut-offs, grade counts |
+
+**Grade Moderation Mail** sends each course teacher the cut-offs and the number of
+students in each grade that the Grade Moderation Committee has fixed, and asks
+them to report any discrepancy by a date. One CSV row is one course. Download the
+blank list in tab 1 to see the columns. The `cc` column (optional) copies, for
+example, a GMC member; `mean`, `sd`, `ese_absent` and `gmc_remarks` may be left
+empty and are then left out of the email. To attach the course's GMC form, put the
+PDFs in tab 3 → D, matched by `coursecode`.
 
 So the work is: upload the CSV in tab 1, choose the letter set in tab 3, and the app
 makes each person's letters. You upload no template and no image.

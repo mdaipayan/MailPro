@@ -204,6 +204,7 @@ def choose_mail_type(library) -> None:
     ss["letter_set"] = chosen.title if chosen else "(none)"
     if chosen and chosen.email:
         ss["subject"], ss["body"] = chosen.email
+        ss["cc"] = chosen.email_cc
 
 
 def use_email_text(subject: str, body: str) -> None:
@@ -338,8 +339,9 @@ if library:
     if mail_type is None:
         st.caption("Choose the mail type first. Then upload the list in tab 1.")
     elif mail_type != OTHER_MAIL:
-        st.caption(f"✔ Letters and email text for **{mail_type}** are set. "
-                   "Upload its list in tab 1.")
+        _set = next(x for x in library if x.title == mail_type)
+        what = "Letters and email text" if _set.letters else "Email text (no letters)"
+        st.caption(f"✔ {what} for **{mail_type}** are set. Upload its list in tab 1.")
 mail_set = next((x for x in library if x.title == mail_type), None)
 status = st.empty()                      # progress line, filled at the end
 
@@ -566,7 +568,11 @@ with tab_files:
                                 except MergeError as exc:
                                     slot.error(str(exc))
                     set_support = tuple(sorted(set_images.items()))
-                    st.markdown("**Letters in this set** (untick one to leave it out)")
+                    if not chosen.letters:
+                        st.info(f"**{chosen.title}** has no letters. Each person gets "
+                                "only the email. Files can still be added in A, C or D.")
+                    else:
+                        st.markdown("**Letters in this set** (untick one to leave it out)")
                     for tex_name, tex_bytes in chosen.letters:
                         attach_name = LetterSet.attachment_name(tex_name)
                         t1, t2 = st.columns([1, 2], vertical_alignment="center")

@@ -490,8 +490,10 @@ def test_library_titles_from_title_txt():
     from pathlib import Path
     from mailmerge import load_library
     sets, _ = load_library(Path(__file__).parent.parent / "letter_templates")
-    assert [x.title for x in sets] == ["Paper Setter Mail", "Valuer Mail", "External Practical Mail"]
-    assert [x.key for x in sets] == ["1_paper_setter", "2_valuer", "3_external_practical"]
+    assert [x.title for x in sets] == ["Paper Setter Mail", "Valuer Mail",
+                                       "External Practical Mail", "Grade Moderation Mail"]
+    assert [x.key for x in sets] == ["1_paper_setter", "2_valuer", "3_external_practical",
+                                     "4_grade_moderation"]
 
 
 # ---------------------------------------- look-alike letters (U+0410) ----
@@ -538,3 +540,41 @@ def test_list_templates_match_the_letters():
         row = parse_database(x.list_template)[0]
         assert row["email"].endswith("@example.com")           # only invented data
         assert set(x.needed_columns()) <= set(row)
+
+
+def test_email_file_with_cc_line():
+    from mailmerge.letters import parse_email_file, parse_email_text
+    text = "Subject: Hi {{ name }}\nCc: {{ cc }}\n\nDear {{ name }},\nBody\n"
+    assert parse_email_file(text) == ({"subject": "Hi {{ name }}", "cc": "{{ cc }}"},
+                                      "Dear {{ name }},\nBody\n")
+    assert parse_email_text(text) == ("Hi {{ name }}", "Dear {{ name }},\nBody\n")
+    assert parse_email_file("Dear all\n") == ({}, "Dear all\n")
+
+
+def test_grade_moderation_mail_from_its_template():
+    from pathlib import Path
+    from mailmerge import MessageTemplate, check_rows, load_library, parse_database
+    sets, _ = load_library(Path(__file__).parent.parent / "letter_templates")
+    g = next(x for x in sets if x.title == "Grade Moderation Mail")
+    assert g.letters == [] and g.email_cc == "{{ cc }}"
+    rows = parse_database(g.list_template)
+    assert set(g.needed_columns()) <= set(rows[0])
+    tpl = MessageTemplate([("From", "coe@kits.edu"), ("To", "{{ name }} <{{ email }}>"),
+                           ("Cc", g.email_cc), ("Subject", g.email[0])], g.email[1])
+    ready, problems, _ = check_rows(tpl, rows)
+    assert problems == []
+    (_, rel, r1), (_, ab, r2) = ready
+    assert r1 == ["teacher@example.com", "gmc.member@example.com"] and r2 == ["teacher2@example.com"]
+    assert rel["Subject"] == ("Grade moderation: PCCCE5T001 Design of Steel Structures, "
+                              "Civil Engineering, Fifth Semester, Winter 2026")
+    body = rel.get_content()
+    assert "Students: 64 (absent in ESE: 2)\n\nMean: 52.40" in body
+    assert "A+ : 77 and above, students: 3" in body and "F  : below 40, students: 3" in body
+    assert "GMC remarks: D cut-off raised" in body
+    body = ab.get_content()
+    assert "Mean" not in body and "absent in ESE" not in body and "GMC remarks" not in body
+    assert "Students: 24\n\nGrade cut-offs" in body
+    # every count in the example adds up to the number of students
+    for row in rows:
+        counts = [int(row[k]) for k in row if k.startswith("n_")]
+        assert sum(counts) == int(row["students"])
