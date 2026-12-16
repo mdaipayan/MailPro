@@ -54,6 +54,10 @@ def make_library(root):
     (good / "Result_Letter.tex").write_text(LIB_TEX.replace("FIELD", ""))
     (good / "email.txt").write_text("Subject: Result of {{ name }}\n\nDear {{ name }},\nSee the letter.\n")
     (good / "files" / "Structural Analysis.pdf").write_bytes(b"%PDF-1.4 syllabus")
+    notice = root / "notice_only"             # email-only mail type, with a Cc line
+    notice.mkdir()
+    (notice / "email.txt").write_text(
+        "Subject: Notice for {{ name }}\nCc: hod@kits.edu\n\nDear {{ name }},\nNo letter.\n")
     bad = root / "wrong_list"
     bad.mkdir()
     (bad / "Letter.tex").write_text(LIB_TEX.replace("FIELD", r"\rollnumber"))
@@ -382,7 +386,8 @@ def test_mail_type_sets_letters_and_email_text(app):
     pytest.importorskip("pypdf")
     at = app
     box = at.radio(key="mail_type")
-    assert box.options == ["Result letters", "Wrong list", "Other mail"] and box.value is None
+    assert box.options == ["Notice only", "Result letters", "Wrong list", "Other mail"]
+    assert box.value is None
     box.set_value("Result letters").run()
     assert not at.exception
     assert at.selectbox(key="letter_set").value == "Result letters"
@@ -410,3 +415,21 @@ def test_real_library_offers_list_and_checks_columns(monkeypatch):
     at.button(key="sample_btn").click().run()        # student sample: wrong list
     assert any("does not fit **Paper Setter Mail**" in e.value and "`salutation`" in e.value
                for e in at.error)
+
+
+def test_email_only_mail_type_sets_cc_and_sends_without_letters(app):
+    at = app
+    at.radio(key="mail_type").set_value("Notice only").run()
+    assert not at.exception
+    assert at.text_input(key="cc").value == "hod@kits.edu"
+    assert at.text_input(key="subject").value == "Notice for {{ name }}"
+    assert any("has no letters" in i.value for i in at.info)
+    assert any("Email text (no letters)" in c.value for c in at.caption)
+    at.button(key="check_btn").click().run()
+    at.button(key="test_btn").click().run()
+    at.checkbox(key="confirm").check().run()
+    at.button(key="send_btn").click().run()
+    real = FakeSMTP.sent[1:]
+    assert [r for _, r, _ in real] == [["student1@example.com", "hod@kits.edu"],
+                                       ["student2@example.com", "hod@kits.edu"]]
+    assert FakeSMTP.files[1:] == [[], []]

@@ -294,6 +294,7 @@ class LetterSet:
     files: Dict[str, bytes] = field(default_factory=dict)  # shared files named in the list
     email: Optional[Tuple[str, str]] = None   # (subject, body) from email.txt
     list_template: Optional[bytes] = None     # list_template.csv: the columns the list needs
+    email_cc: str = ""                        # 'Cc:' line of email.txt, if any
 
     def template_columns(self) -> List[str]:
         """Column names of list_template.csv, in order."""
@@ -312,7 +313,9 @@ class LetterSet:
         for _, tex in self.letters:
             used |= set(re.findall(r"\\([A-Za-z]+)", _decode(tex)))
         if self.email:
-            used |= set(re.findall(r"\{\{\s*(\w+)", self.email[0] + self.email[1]))
+            text = self.email[0] + self.email[1] + self.email_cc
+            used |= set(re.findall(r"\{\{\s*(\w+)", text))
+            used |= set(re.findall(r"\{%-?\s*(?:if|elif)\s+(\w+)", text))
         return [c for c in self.template_columns() if c in used]
 
     @staticmethod
@@ -334,13 +337,32 @@ def _plain_files(folder: Path) -> List[File]:
             and p.stat().st_size <= _MAX_LIBRARY_FILE]
 
 
+EMAIL_FILE_HEADERS = ("subject", "cc")
+
+
+def parse_email_file(text: str) -> Tuple[Dict[str, str], str]:
+    """email.txt -> ({'subject': ..., 'cc': ...}, body).
+
+    The file starts with 'Subject: ...' and optionally 'Cc: ...' lines,
+    then a blank line, then the body.
+    """
+    text = text.lstrip("\ufeff").replace("\r\n", "\n").strip("\n")
+    headers: Dict[str, str] = {}
+    lines = text.split("\n")
+    while lines:
+        name, sep, value = lines[0].partition(":")
+        if sep and name.strip().lower() in EMAIL_FILE_HEADERS:
+            headers[name.strip().lower()] = value.strip()
+            lines.pop(0)
+        else:
+            break
+    return headers, "\n".join(lines).lstrip("\n") + "\n"
+
+
 def parse_email_text(text: str) -> Tuple[str, str]:
     """'Subject: ...', blank line, body  ->  (subject, body)"""
-    text = text.lstrip("﻿").replace("\r\n", "\n").strip("\n")
-    first, _, rest = text.partition("\n")
-    if first.lower().startswith("subject:"):
-        return first.split(":", 1)[1].strip(), rest.lstrip("\n") + "\n"
-    return "", text + "\n"
+    headers, body = parse_email_file(text)
+    return headers.get("subject", ""), body
 
 
 def load_library(root: Union[str, Path]) -> Tuple[List[LetterSet], Tuple[File, ...]]:
@@ -361,13 +383,16 @@ def load_library(root: Union[str, Path]) -> Tuple[List[LetterSet], Tuple[File, .
         own = _plain_files(folder)
         letters = [(n, d) for n, d in own if n.lower().endswith(".tex")]
         letters.sort(key=lambda f: (not f[0].lower().startswith("appointment"), f[0].lower()))
-        if not letters:
-            continue
+        email_file = next((_decode(d) for n, d in own if n.lower() == "email.txt"), None)
+        if not letters and email_file is None:
+            continue                        # neither letters nor an email text
         images = {n: d for n, d in shared}
         images.update({n: d for n, d in own
                        if not n.lower().endswith(".tex") and n.lower() not in _SKIP})
-        email = next((parse_email_text(_decode(d)) for n, d in own
-                      if n.lower() == "email.txt"), None)
+        email, email_cc = None, ""
+        if email_file is not None:
+            heads, body = parse_email_file(email_file)
+            email, email_cc = (heads.get("subject", ""), body), heads.get("cc", "")
         sets.append(LetterSet(
             key=folder.name,
             title=next((_decode(d).strip().splitlines()[0].strip() for n, d in own
@@ -378,6 +403,7 @@ def load_library(root: Union[str, Path]) -> Tuple[List[LetterSet], Tuple[File, .
             support=tuple(sorted(images.items())),
             files=dict(_plain_files(folder / "files")),
             email=email,
+            email_cc=email_cc,
             list_template=next((d for n, d in own if n.lower() == "list_template.csv"), None),
         ))
     return sets, shared

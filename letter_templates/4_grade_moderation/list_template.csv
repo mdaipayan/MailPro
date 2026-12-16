@@ -1,0 +1,3 @@
+sl_no,email,salutation,name,cc,program,branch,sem,exam,coursetitle,coursecode,grading,maxmarks,students,ese_absent,mean,sd,cut_aplus,cut_a,cut_bplus,cut_b,cut_cplus,cut_c,cut_d,n_aplus,n_a,n_bplus,n_b,n_cplus,n_c,n_d,n_f,n_z,gmc_remarks,reply_by
+1,teacher@example.com,Dr.,A. B. Sample,gmc.member@example.com,B.Tech,Civil Engineering,Fifth,Winter 2026,Design of Steel Structures,PCCCE5T001,Relative,100,64,2,52.40,12.15,77,71,65,59,53,47,40,3,6,9,12,13,10,6,3,2,D cut-off raised to the pass mark 40,20/12/2026
+2,teacher2@example.com,Mrs.,C. D. Example,,B.Tech,Civil Engineering,Fifth,Winter 2026,Professional Elective Lab,PECCE5P002,Absolute,50,24,0,,,45,40,35,31,29,27,25,4,5,6,4,2,1,1,1,0,,20/12/2026

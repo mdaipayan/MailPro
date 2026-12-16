@@ -1,0 +1,37 @@
+Subject: Grade moderation: {{ coursecode }} {{ coursetitle }}, {{ branch }}, {{ sem }} Semester, {{ exam }}
+Cc: {{ cc }}
+
+Dear {{ salutation }} {{ name }},
+
+The Grade Moderation Committee (GMC) has finalised the grades of your course. The cut-offs and the number of students in each grade are given below. Please check them and reply to this email by {{ reply_by }} if you find any discrepancy.
+
+Course: {{ coursecode }} {{ coursetitle }}
+Programme: {{ program }}, {{ branch }}, {{ sem }} Semester
+Examination: {{ exam }}
+Grading: {{ grading }}, total marks out of {{ maxmarks }}
+Students: {{ students }}{% if ese_absent and ese_absent != "0" %} (absent in ESE: {{ ese_absent }}){% endif %}{% if mean %}
+
+
+Mean: {{ mean }}, standard deviation: {{ sd }}{% endif %}
+
+
+Grade cut-offs (total marks) and number of students:
+A+ : {{ cut_aplus }} and above, students: {{ n_aplus }}
+A  : {{ cut_a }} to below {{ cut_aplus }}, students: {{ n_a }}
+B+ : {{ cut_bplus }} to below {{ cut_a }}, students: {{ n_bplus }}
+B  : {{ cut_b }} to below {{ cut_bplus }}, students: {{ n_b }}
+C+ : {{ cut_cplus }} to below {{ cut_b }}, students: {{ n_cplus }}
+C  : {{ cut_c }} to below {{ cut_cplus }}, students: {{ n_c }}
+D  : {{ cut_d }} to below {{ cut_c }}, students: {{ n_d }}
+F  : below {{ cut_d }}, students: {{ n_f }}
+Z  : absent, students: {{ n_z }}
+
+{% if gmc_remarks %}
+GMC remarks: {{ gmc_remarks }}
+
+{% endif %}
+The grades are confidential until the result is declared. Please do not forward this email.
+
+Regards,
+Examination Section
+KITS, Ramtek

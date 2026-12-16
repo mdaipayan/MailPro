@@ -19,7 +19,7 @@ choose in tab 3 (B · Letters). You then need only the CSV list.
                               syllabus PDFs, Guidelines.pdf, Remuneration.pdf ...
 
 TO ADD A NEW LETTER SET
-  1. Make a new folder here, for example  4_invigilator_duty
+  1. Make a new folder here, for example  5_invigilator_duty
   2. Put your .tex file(s) in it. They must read the list with
        \csvreader[head to column names]{any_name.csv}{}{ ... }
      The CSV name inside the template does not matter.
@@ -29,8 +29,13 @@ TO ADD A NEW LETTER SET
 TO CHANGE A LETTER
   Edit the .tex file here and reload the page. Nothing else is needed.
 
+EMAIL-ONLY MAIL TYPE
+  A folder without .tex files (for example 4_grade_moderation) is an
+  email-only mail type. It needs email.txt; each person gets only the email.
+
 email.txt FORMAT
   Subject: your subject with {{ column }} fields
+  Cc: {{ cc }}            (optional line)
   (blank line)
   the body text ...
 
