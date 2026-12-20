@@ -101,6 +101,16 @@ In all kinds:
 - "Who gets which file" shows the full table before you send.
 - Limit: about 18 MB of attachments per email.
 
+### Summary to the Deputy CoE (tab 5)
+
+After the emails are sent, MailPro can send one summary email with two PDFs: all
+letters combined (one bookmark per person; the letterhead is stored once, so 405
+letters come to about 3.5 MB) and the mail report (every row, failed rows in red).
+You open and check both files before pressing **Send summary to Deputy CoE**. If
+the combined letters are too big for one email, they are split into parts, each
+in its own email; one person's letters are never split. See `DEPLOY.md` for the
+`[summary]` Secrets.
+
 ### Example: paper setters and valuers
 
 `examples/exam_appointments/` has a sample list (`appointments.csv`) and the email

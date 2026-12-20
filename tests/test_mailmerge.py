@@ -578,3 +578,76 @@ def test_grade_moderation_mail_from_its_template():
     for row in rows:
         counts = [int(row[k]) for k in row if k.startswith("n_")]
         assert sum(counts) == int(row["students"])
+
+
+# --------------------------------------------- summary: PDFs ----
+def _letter_pdf(text, logo):
+    """A one-page letter that carries the same logo image as every other letter."""
+    pytest.importorskip("reportlab")
+    import io
+    from reportlab.lib.utils import ImageReader
+    from reportlab.pdfgen import canvas
+    buf = io.BytesIO()
+    c = canvas.Canvas(buf)
+    c.drawImage(ImageReader(io.BytesIO(logo)), 50, 600, 200, 200)
+    c.drawString(72, 500, text)
+    c.save()
+    return buf.getvalue()
+
+
+def _logo():
+    import io
+    PIL = pytest.importorskip("PIL")
+    from PIL import Image
+    import random
+    rnd = random.Random(1)
+    img = Image.new("RGB", (100, 100))
+    img.putdata([(rnd.randrange(256), rnd.randrange(256), rnd.randrange(256)) for _ in range(10000)])
+    buf = io.BytesIO()
+    img.save(buf, "PNG")
+    return buf.getvalue()
+
+
+def test_combined_letters_keep_order_bookmarks_and_store_the_logo_once():
+    import io
+    from pypdf import PdfReader
+    from mailmerge.summary import combine_letters, letters_in_parts
+    logo = _logo()
+    people = [(f"{i}. Person {i}", [("Appointment.pdf", _letter_pdf(f"Appointment of Person {i}", logo)),
+                                    ("Undertaking.pdf", _letter_pdf(f"Undertaking of Person {i}", logo))])
+              for i in range(1, 31)]
+    separate = sum(len(d) for _, ls in people for _, d in ls)
+    pdf = combine_letters(people)
+    assert len(pdf) < separate / 4                    # the logo is stored once, not 12 times
+    reader = PdfReader(io.BytesIO(pdf))
+    texts = [p.extract_text() for p in reader.pages]
+    assert len(texts) == 60 and "Appointment of Person 1" in texts[0]
+    assert "Undertaking of Person 30" in texts[59]
+    top = [o for o in reader.outline if not isinstance(o, list)]
+    assert [o.title for o in top] == [f"{i}. Person {i}" for i in range(1, 31)]
+
+    limit = int(len(pdf) * 0.75)
+    parts = letters_in_parts(people, limit=limit)
+    assert len(parts) >= 2 and all(len(p) <= limit for p in parts)
+    pages = sum(len(PdfReader(io.BytesIO(p)).pages) for p in parts)
+    assert pages == 60                                 # nobody lost, nobody split
+    first_of_part2 = PdfReader(io.BytesIO(parts[1])).pages[0].extract_text()
+    assert "Appointment of Person" in first_of_part2
+
+
+def test_report_pdf_lists_every_row_and_marks_failures():
+    pytest.importorskip("reportlab")
+    import io
+    from pypdf import PdfReader
+    from mailmerge.summary import report_pdf
+    rows = [{"row": 1, "name": "Asha & Co <A>", "email": "a@x.com", "attachments": "Appointment.pdf",
+             "status": "sent", "time": "20 Dec 2026, 10:00:00 IST", "error": ""},
+            {"row": 2, "name": "Ravi", "email": "r@x.com", "attachments": "Appointment.pdf",
+             "status": "failed", "time": "20 Dec 2026, 10:00:01 IST", "error": "550 no such user"},
+            {"row": 3, "name": "Meena", "email": "m@x.com", "attachments": "",
+             "status": "not sent", "time": "", "error": ""}]
+    pdf = report_pdf(rows, {"title": "MailPro mail report: Paper Setter Mail",
+                            "lines": ["Sent from: coe@kits.edu"], "footer": "MailPro test"})
+    text = " ".join(PdfReader(io.BytesIO(pdf)).pages[0].extract_text().split())
+    assert "Rows: 3 Sent: 1 Failed: 1 Not sent: 1" in text
+    assert "Asha & Co <A>" in text and "550 no such user" in text and "MailPro test" in text
