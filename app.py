@@ -38,9 +38,10 @@ from mailmerge.attachments import (assign_files, check_size, columns_naming_file
                                    expand_uploads, pick_files)
 from mailmerge.letters import (LetterSet, build_letters, fit_image, image_role,
                                load_library, missing_images, odd_letters)
-from mailmerge.core import (ADDRESS_RE, MergeError, MessageTemplate, check_rows,
+from mailmerge.core import (ADDRESS_RE, MergeError, MessageTemplate, build_message, check_rows,
                             look_alike_report, parse_database)
 from mailmerge.sender import Sender, ServerConfig
+from mailmerge.summary import letters_in_parts, report_pdf
 from mailmerge import __version__
 
 PRESETS = {
@@ -175,6 +176,23 @@ def secret_images() -> dict:
         table = st.secrets.get("letter_images", {})
         for name in table:
             out[str(name)] = base64.b64decode(str(table[name]))
+    except Exception:
+        pass
+    return out
+
+
+def summary_settings() -> dict:
+    """[summary] in Streamlit secrets: from, password, to, signature (all optional).
+
+    Kept apart from [sender_passwords], so this address does not appear in
+    the "Send from" list used for the main emails.
+    """
+    out = {}
+    try:
+        table = st.secrets.get("summary", {})
+        for key in ("from", "password", "to", "signature"):
+            if key in table:
+                out[key] = str(table[key]).strip()
     except Exception:
         pass
     return out
@@ -957,6 +975,155 @@ with log_col:
         st.download_button("Download log (CSV)", log_csv(shown),
                            file_name=f"{APP_NAME}_log_{now_ist():%Y-%m-%d_%H%M}.csv",
                            mime="text/csv", key="log_btn")
+
+# ---- tab 5, bottom: summary email (combined letters + PDF report) --------
+def summary_people(chosen_letters):
+    """Letters of every row that was sent, in list order: [(label, [(name, pdf)])]."""
+    who = name_col or email_col or columns[0]
+    people = []
+    for num in sorted(n for n, r in done.items() if r["status"] == "sent"):
+        mine = [(name, pdfs[num - 1]) for name, pdfs in letters if name in chosen_letters]
+        if mine:
+            people.append((f"{num}. {rows[num - 1].get(who, '')}".strip(), mine))
+    return people
+
+
+def summary_rows():
+    """One report line per list row, whether it was sent or not."""
+    who = name_col or email_col or columns[0]
+    out = []
+    for num, row in enumerate(rows, start=1):
+        r = done.get(num, {})
+        try:
+            attached = ", ".join(n for n, _ in files_for(row))
+        except MergeError:
+            attached = ""
+        out.append({"row": num, "name": row.get(who, ""),
+                    "email": r.get("recipients") or row.get(email_col or "", ""),
+                    "attachments": attached, "status": r.get("status", "not sent"),
+                    "time": r.get("time", ""), "error": r.get("error", "")})
+    return out
+
+
+with tab_send:
+    st.divider()
+    st.markdown("##### Summary to the Deputy CoE")
+    if not done:
+        st.caption("After the emails are sent, you can send one summary email from here: "
+                   "the letters combined in one PDF, and the mail report as a PDF.")
+    else:
+        conf = summary_settings()
+        n_sent = sum(1 for r in done.values() if r["status"] == "sent")
+        n_left = len(rows) - n_sent
+        if n_left:
+            st.warning(f"{n_left} row(s) are not sent. The report lists them. "
+                       "Retry them first if you can.")
+        c1, c2 = st.columns(2, gap="large")
+        sum_from = c1.text_input("Send the summary from", value=conf.get("from", ""),
+                                 key="sum_from").strip()
+        sum_to = c2.text_input("Send the summary to", value=conf.get("to", ""),
+                               key="sum_to", placeholder="deputycoe@kits.edu").strip()
+        sum_pw = conf.get("password", "") if sum_from.lower() == conf.get("from", "").lower() else ""
+        if not sum_pw:
+            sum_pw = saved_senders().get(sum_from.lower(), "")
+        if sum_from and sum_pw:
+            c1.caption("🔑 App Password: saved for this address.")
+        elif sum_from:
+            sum_pw = c1.text_input("App Password of this address", type="password",
+                                   key="sum_pw")
+
+        names = [n for n, _ in letters]
+        if names:
+            st.caption("Letters to put in the combined PDF:")
+            boxes = st.columns(max(len(names), 1))
+            chosen_letters = [n for box, n in zip(boxes, names)
+                              if box.checkbox(n, True, key=f"sum_inc_{n}")]
+        else:
+            chosen_letters = []
+            st.caption("This mail has no letters, so the summary carries only the mail report.")
+
+        sum_key = hashlib.sha1(repr((sig, sorted((n, r["status"]) for n, r in done.items()),
+                                     chosen_letters)).encode()).hexdigest()
+        if st.button("Prepare the summary files", key="sum_prepare"):
+            moment = now_ist()
+            day = f"{moment:%Y-%m-%d_%H%M}"
+            try:
+                files = []
+                people = summary_people(chosen_letters)
+                if people:
+                    parts = letters_in_parts(people)
+                    for i, part in enumerate(parts, start=1):
+                        tail = f"_part{i}of{len(parts)}" if len(parts) > 1 else ""
+                        files.append((f"{APP_NAME}_letters_{day}{tail}.pdf", part))
+                kind = mail_type if mail_type and mail_type != OTHER_MAIL else "Mail"
+                meta = {
+                    "title": f"{APP_NAME} mail report: {kind}",
+                    "lines": [f"Sent from: {from_addr}",
+                              f"Subject: {subject}",
+                              f"Letters in the combined PDF: {', '.join(chosen_letters) or 'none'}",
+                              f"Report made: {stamp(moment)}"],
+                    "footer": f"{APP_LABEL} · Developed by {DEVELOPER}",
+                }
+                files.append((f"{APP_NAME}_mail_report_{day}.pdf", report_pdf(summary_rows(), meta)))
+                ss["summary"] = {"key": sum_key, "files": files, "made": stamp(moment),
+                                 "people": len(people), "kind": kind,
+                                 "letters": sum(len(x) for _, x in people)}
+            except MergeError as exc:
+                st.error(str(exc))
+
+        summ = ss.get("summary")
+        if summ and summ["key"] != sum_key:
+            st.info("The send results or the chosen letters have changed. "
+                    "Prepare the summary files again.")
+        elif summ:
+            st.caption(f"Prepared at {summ['made']}: {summ['letters']} letters of "
+                       f"{summ['people']} person(s). Open each file and check it before sending.")
+            for k, (name, data_) in enumerate(summ["files"]):
+                st.download_button(f"📄 {name} ({size_text(len(data_))})", data_, file_name=name,
+                                   mime="application/pdf", key=f"sum_file_{k}", on_click="ignore")
+            sum_subject = st.text_input(
+                "Subject of the summary email",
+                value=f"{summ['kind']}: letters and mail report, {summ['made'][:11]}",
+                key=f"sum_subject_{summ['made']}")
+            sum_body = st.text_area(
+                "Text of the summary email", height=170, key=f"sum_body_{summ['made']}",
+                value=(f"Respected Sir,\n\nPlease find attached the {summ['kind']} letters sent "
+                       f"today by {APP_NAME} ({summ['letters']} letters of {summ['people']} "
+                       f"person(s), combined in one PDF) and the mail report.\n\n"
+                       f"Sent: {n_sent}    Not sent: {n_left}\n\nRegards,\n"
+                       f"{conf.get('signature', '')}\n"))
+            if ss.pop("reset_sum_checked", False):
+                ss["sum_checked"] = False
+            checked = st.checkbox("I have opened and checked the files", key="sum_checked")
+            ready = bool(checked and ADDRESS_RE.match(sum_from) and ADDRESS_RE.match(sum_to)
+                         and sum_pw)
+            if st.button("Send summary to Deputy CoE", type="primary", key="sum_send",
+                         disabled=not ready):
+                letter_files = [f for f in summ["files"] if "_letters_" in f[0]]
+                report = [f for f in summ["files"] if "_mail_report_" in f[0]]
+                batches = [[f] for f in letter_files] or [[]]
+                batches[0] = batches[0] + report
+                if sum_from.lower().endswith("@gmail.com"):
+                    cfg = ServerConfig("smtp.gmail.com", 587, "starttls", sum_from)
+                else:
+                    cfg = ServerConfig(host, port, security, sum_from)
+                try:
+                    with Sender(cfg, sum_pw, allow_prompt=False) as sender:
+                        for i, files in enumerate(batches, start=1):
+                            subj = sum_subject + (f" (part {i} of {len(batches)})"
+                                                  if len(batches) > 1 else "")
+                            msg, rcpts = build_message(
+                                [("From", sum_from), ("To", sum_to), ("Subject", subj)],
+                                sum_body, files=files)
+                            sender.send(msg, rcpts)
+                    ss["summary_note"] = ("success", f"Summary sent to {sum_to} at {stamp()}.")
+                except Exception as exc:
+                    ss["summary_note"] = ("error", f"Summary not sent: {exc}")
+                ss["reset_sum_checked"] = True
+                st.rerun()
+        if ss.get("summary_note"):
+            kind_, text_ = ss["summary_note"]
+            (st.success if kind_ == "success" else st.error)(text_)
 
 # ---- progress line under the title ---------------------------------------
 sent_now = sum(1 for r in done.values() if r["status"] == "sent")

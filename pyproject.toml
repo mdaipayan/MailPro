@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "mailmerge-lite"
-version = "0.10.0"
+version = "0.11.0"
 description = "Send personalised emails from a CSV file and a Jinja2 template."
 readme = "README.md"
 requires-python = ">=3.10"
@@ -13,8 +13,8 @@ authors = [{ name = "Daipayan Mandal" }]
 dependencies = ["jinja2>=3.0"]
 
 [project.optional-dependencies]
-test = ["pytest>=7", "pypdf>=4"]
-app = ["streamlit>=1.43", "pypdf>=4"]
+test = ["pytest>=7", "pypdf>=4", "reportlab>=4"]
+app = ["streamlit>=1.43", "pypdf>=4", "reportlab>=4"]
 
 [project.scripts]
 mailmerge = "mailmerge.cli:main"

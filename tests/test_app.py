@@ -433,3 +433,53 @@ def test_email_only_mail_type_sets_cc_and_sends_without_letters(app):
     assert [r for _, r, _ in real] == [["student1@example.com", "hod@kits.edu"],
                                        ["student2@example.com", "hod@kits.edu"]]
     assert FakeSMTP.files[1:] == [[], []]
+
+
+# ------------------------------------------- summary to Deputy CoE ----
+@needs_latex
+def test_summary_email_after_sending(monkeypatch, tmp_path):
+    pytest.importorskip("pypdf")
+    pytest.importorskip("reportlab")
+    make_library(tmp_path / "lib")
+    monkeypatch.setenv("MAILMERGE_TEMPLATES", str(tmp_path / "lib"))
+    monkeypatch.delenv("MAILMERGE_APP_PASSWORD", raising=False)
+    monkeypatch.setattr(smtplib, "SMTP", FakeSMTP)
+    FakeSMTP.sent, FakeSMTP.files, FakeSMTP.refuse = [], [], set()
+    at = AppTest.from_file(APP, default_timeout=60)
+    at.secrets["summary"] = {"from": "me@kits.edu", "password": "secret",
+                             "to": "deputy@kits.edu", "signature": "D. Mandal"}
+    at.run()
+    at.selectbox(key="provider").select("Other").run()
+    at.text_input(key="host").input("localhost")
+    at.selectbox(key="security").select("none")
+    at.text_input(key="from_addr").input("cell@kits.edu")
+    at.number_input(key="pause").set_value(0.0)
+    at.run()
+    at.button(key="sample_btn").click().run()
+    at.radio(key="mail_type").set_value("Result letters").run()
+    assert not any(b.key == "sum_prepare" for b in at.button)      # nothing sent yet
+    at.button(key="check_btn").click().run()
+    at.button(key="test_btn").click().run()
+    at.checkbox(key="confirm").check().run()
+    at.button(key="send_btn").click().run()
+
+    assert at.text_input(key="sum_from").value == "me@kits.edu"
+    assert at.text_input(key="sum_to").value == "deputy@kits.edu"
+    assert not any(t.key == "sum_pw" for t in at.text_input)       # password is saved
+    at.button(key="sum_prepare").click().run()
+    files = [b.label for b in at.get("download_button") if b.key.startswith("sum_file_")]
+    assert len(files) == 2 and "MailPro_letters_" in files[0] and "MailPro_mail_report_" in files[1]
+    assert at.button(key="sum_send").disabled                      # not checked yet
+    assert "D. Mandal" in at.text_area(key=[t.key for t in at.text_area
+                                            if t.key.startswith("sum_body_")][0]).value
+
+    at.checkbox(key="sum_checked").check().run()
+    at.button(key="sum_send").click().run()
+    assert not at.exception
+    subject, to, _ = FakeSMTP.sent[-1]
+    assert to == ["deputy@kits.edu"] and subject.startswith("Result letters: letters and mail report")
+    names = FakeSMTP.files[-1]
+    assert len(names) == 2 and names[0].startswith("MailPro_letters_") \
+        and names[1].startswith("MailPro_mail_report_")
+    assert any("Summary sent to deputy@kits.edu" in s.value for s in at.success)
+    assert len(FakeSMTP.sent) == 4                     # test + 2 people + 1 summary, nothing else

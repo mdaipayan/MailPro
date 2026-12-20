@@ -99,3 +99,27 @@ Password is filled in by itself and is never shown on the page.
 Never write these passwords in any file in GitHub: this repository is public.
 Anyone who opens the app can send email as these addresses, so the app password
 (first line) must be long and known only to the person who uses the app.
+
+## Optional: the summary email to the Deputy CoE
+
+After all emails are sent, tab 5 can send one summary email: the letters
+combined in one PDF (a bookmark per person) and the mail report as a PDF.
+Press **Prepare the summary files**, open both files to check them, tick the
+box, then press **Send summary to Deputy CoE**.
+
+To fill in the sender and receiver by themselves, add this to the Secrets box:
+
+```toml
+[summary]
+from = "your.address@gmail.com"
+password = "xxxx xxxx xxxx xxxx"     # Gmail App Password of that address
+to = "deputycoe@kits.edu"
+signature = "Your Name\nTabulation In-charge"
+```
+
+This address is kept apart from `[sender_passwords]`, so it does not appear in
+the **Send from** list used for the examiners. A Gmail address is sent through
+Gmail; any other address uses the server set in the left panel.
+
+The letters are confidential. If the summary goes from a personal mailbox, that
+mailbox keeps a copy of every letter.
